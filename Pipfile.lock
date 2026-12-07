@@ -2251,11 +2251,12 @@
         },
         "filelock": {
             "hashes": [
-                "sha256:10cdb3656fc44541cdf30652a93fb10ec6b05325620eb316bd26893e4201538a",
-                "sha256:dac1648087d5115554850d113e7dd8c83ab2d38e3435dde2d4f163847e57b767"
+                "sha256:143407310acf479e82d88068e3b9a6486f45fb410c0ed8729fe7359eaabeb6f1",
+                "sha256:f933f39f7e01249a4a49b9abab30edc6d4b874624c3de5dd0b0d137aa8adb979"
             ],
-            "markers": "python_version >= '3.10'",
-            "version": "==3.29.4"
+            "index": "pypi",
+            "markers": "python_version >= '3.11'",
+            "version": "==4.3.0"
         },
         "flake8": {
             "hashes": [
