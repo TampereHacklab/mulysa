@@ -1,5 +1,5 @@
 {% load i18n %}
-<p class="mb-1">{% trans "Confirm the address with the applicant and send a new email to the corrected address." %}</p>
+<p class="mb-1">{% trans "Confirm the address with the applicant and correct it. Mulysa does not resend this email: after the fix, ask the applicant to use “Forgot password?” on the login page, or email them the next steps yourself." %}</p>
 {% if perms.users.change_customuser %}
   <a class="d-block" href="{% url 'admin:users_customuser_change' member.id %}">{% trans "Edit email address" %}</a>
 {% endif %}

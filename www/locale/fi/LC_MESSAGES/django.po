@@ -503,8 +503,8 @@ msgid "Approval email failed"
 msgstr "Hyväksymisviestin lähetys epäonnistui"
 
 #: www/templates/www/membership_email_help.html:2
-msgid "Confirm the address with the applicant and send a new email to the corrected address."
-msgstr "Varmista osoite hakijalta ja lähetä uusi viesti korjattuun osoitteeseen."
+msgid "Confirm the address with the applicant and correct it. Mulysa does not resend this email: after the fix, ask the applicant to use “Forgot password?” on the login page, or email them the next steps yourself."
+msgstr "Varmista osoite hakijalta ja korjaa se. Mulysa ei lähetä viestiä uudelleen: pyydä korjauksen jälkeen hakijaa käyttämään kirjautumissivun ”Unohtuiko salasana?” -linkkiä tai lähetä hänelle lisäohjeet itse."
 
 #: www/templates/www/membership_email_help.html:4
 msgid "Edit email address"

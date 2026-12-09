@@ -4,6 +4,13 @@ from mailer.models import PRIORITY_DEFERRED
 
 
 class MembershipEmail(models.Model):
+    """
+    Links a queued django-mailer message to the application or member it was sent for.
+
+    django-mailer deletes a message once it has been sent, and the delete cascades to this
+    row, so a remaining row means the email is still queued or delivery failed.
+    """
+
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         null=True,
