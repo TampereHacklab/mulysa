@@ -207,7 +207,9 @@ def application_operation(request, application_id, operation):
 @login_required
 @staff_member_required(login_url='/www/login/')
 def applications(request):
-    applications = MembershipApplication.objects.all()
+    applications = MembershipApplication.objects.select_related(
+        "user", "confirmation_email__message"
+    ).defer("confirmation_email__message__message_data")
     for application in applications:
         application.servicesubscriptions = set(
             ServiceSubscription.objects.filter(user=application.user)

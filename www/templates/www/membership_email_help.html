@@ -1,0 +1,8 @@
+{% load i18n %}
+<p class="mb-1">{% trans "Confirm the address with the applicant and send a new email to the corrected address." %}</p>
+{% if perms.users.change_customuser %}
+  <a class="d-block" href="{% url 'admin:users_customuser_change' member.id %}">{% trans "Edit email address" %}</a>
+{% endif %}
+{% if show_contact_link %}
+  <a class="d-block" href="{% url 'userdetails' member.id %}">{% trans "View contact details" %}</a>
+{% endif %}

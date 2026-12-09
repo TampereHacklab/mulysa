@@ -494,6 +494,26 @@ msgstr "Jäsenhakemuksesi on vastaanotettu."
 msgid "Check your email and spam folder for next steps."
 msgstr "Tarkista sähköpostisi ja roskapostikansiosi lisäohjeita varten."
 
+#: www/templates/www/applications.html:25 www/templates/www/user.html:21
+msgid "Confirmation email failed"
+msgstr "Hakemuksen vahvistusviestin lähetys epäonnistui"
+
+#: www/templates/www/user.html:23
+msgid "Approval email failed"
+msgstr "Hyväksymisviestin lähetys epäonnistui"
+
+#: www/templates/www/membership_email_help.html:2
+msgid "Confirm the address with the applicant and send a new email to the corrected address."
+msgstr "Varmista osoite hakijalta ja lähetä uusi viesti korjattuun osoitteeseen."
+
+#: www/templates/www/membership_email_help.html:4
+msgid "Edit email address"
+msgstr "Muokkaa sähköpostiosoitetta"
+
+#: www/templates/www/membership_email_help.html:7
+msgid "View contact details"
+msgstr "Näytä yhteystiedot"
+
 #: www/templates/www/user.html:7
 msgid "User data for"
 msgstr "Tiedot käyttäjälle"

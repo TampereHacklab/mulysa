@@ -4,7 +4,14 @@ from django.urls import reverse
 from django.utils import timezone
 
 from api.models import AccessDevice, DeviceAccessLogEntry
-from users.models import BankTransaction, CustomUser, MemberService, ServiceSubscription
+from users.models import (
+    BankTransaction,
+    CustomUser,
+    MemberService,
+    MembershipApplication,
+    MembershipEmail,
+    ServiceSubscription,
+)
 
 
 class TestBasicSmoke(TestCase):
@@ -315,6 +322,53 @@ class TestStaffViews(TestCase):
         self.user.is_staff = True
         self.user.save()
         self.client.force_login(self.user)
+
+    def test_staff_can_see_failed_membership_emails(self):
+        applicant = CustomUser.objects.create_customuser(
+            first_name="New",
+            last_name="Applicant",
+            email="applicant@example.net",
+            birthday=timezone.now(),
+            municipality="City",
+            nick="applicant",
+            phone="+358123124",
+        )
+        application = MembershipApplication.objects.create(
+            user=applicant, agreement=True
+        )
+        applications_url = reverse("applications")
+        contact_url = reverse("userdetails", args=(applicant.pk,))
+        edit_url = reverse("admin:users_customuser_change", args=(applicant.pk,))
+        response = self.client.get(applications_url, HTTP_ACCEPT_LANGUAGE="en")
+        self.assertNotContains(response, "Confirmation email failed")
+
+        application.confirmation_email.message.defer()
+        response = self.client.get(applications_url, HTTP_ACCEPT_LANGUAGE="en")
+        self.assertContains(response, "Confirmation email failed")
+        self.assertContains(response, f'href="{contact_url}">View contact details')
+        self.assertNotContains(response, edit_url)
+
+        self.user.is_superuser = True
+        self.user.save(update_fields=["is_superuser"])
+        response = self.client.get(applications_url, HTTP_ACCEPT_LANGUAGE="en")
+        self.assertContains(response, f'href="{edit_url}">Edit email address')
+
+        MembershipApplication.objects.create(user=applicant, agreement=True)
+        response = self.client.get(applications_url, HTTP_ACCEPT_LANGUAGE="en")
+        self.assertContains(response, "Confirmation email failed", count=1)
+
+        self.client.get(
+            reverse("application_operation", args=(application.pk, "accept"))
+        )
+        MembershipEmail.objects.get(user=applicant).message.defer()
+        response = self.client.get(contact_url, HTTP_ACCEPT_LANGUAGE="en")
+        self.assertContains(response, "Approval email failed")
+        self.assertNotContains(response, "Confirmation email failed")
+        self.assertContains(response, applicant.phone)
+
+        self.client.force_login(applicant)
+        response = self.client.get(contact_url, HTTP_ACCEPT_LANGUAGE="en")
+        self.assertNotContains(response, "Approval email failed")
 
     def test_smoke_views(self):
         urls = [

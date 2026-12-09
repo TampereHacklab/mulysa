@@ -14,7 +14,20 @@
     </tr>
     <tr>
       <td>{% trans 'Email' %}</td>
-      <td>{{ userdetails.email }}</td>
+      <td>
+        {{ userdetails.email }}
+        {% if request.user.is_staff %}
+          {% if userdetails.membership_application.confirmation_email.failed %}
+            <p class="text-danger mb-1">{% trans "Confirmation email failed" %}</p>
+          {% endif %}
+          {% if userdetails.approval_email.failed %}
+            <p class="text-danger mb-1">{% trans "Approval email failed" %}</p>
+          {% endif %}
+          {% if userdetails.membership_application.confirmation_email.failed or userdetails.approval_email.failed %}
+            {% include "www/membership_email_help.html" with member=userdetails %}
+          {% endif %}
+        {% endif %}
+      </td>
     </tr>
     <tr>
       <td>{% trans 'Phone' %}</td>
