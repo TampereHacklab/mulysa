@@ -1,5 +1,5 @@
 {% load i18n %}
-<p class="mb-1">{% trans "The applicant did not get the email. Correct the address, then ask them to set a password with “Forgot password?” on the login page." %}</p>
+<p class="mb-1">{% trans "Fix the address, then ask the applicant to use “Forgot password?”." %}</p>
 {% if perms.users.change_customuser %}
   <a class="d-block" href="{% url 'admin:users_customuser_change' member.id %}">{% trans "Edit email address" %}</a>
 {% endif %}

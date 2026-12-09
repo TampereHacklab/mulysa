@@ -503,8 +503,8 @@ msgid "Approval email failed"
 msgstr "Hyväksymisviestin lähetys epäonnistui"
 
 #: www/templates/www/membership_email_help.html:2
-msgid "The applicant did not get the email. Correct the address, then ask them to set a password with “Forgot password?” on the login page."
-msgstr "Hakija ei saanut viestiä. Korjaa osoite ja pyydä hakijaa asettamaan salasana kirjautumissivun ”Unohtuiko salasana?” -linkistä."
+msgid "Fix the address, then ask the applicant to use “Forgot password?”."
+msgstr "Korjaa osoite ja pyydä hakijaa käyttämään ”Unohtuiko salasana?” -linkkiä."
 
 #: www/templates/www/membership_email_help.html:4
 msgid "Edit email address"
