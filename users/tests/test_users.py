@@ -1,7 +1,7 @@
 import datetime
 from datetime import timedelta
 from smtplib import SMTPDataError
-from unittest.mock import DEFAULT, patch
+from unittest.mock import patch
 
 from django import forms
 from django.contrib.auth import get_user_model
@@ -227,7 +227,13 @@ class TestNewApplicationEmails(TestCase):
         self.application = models.MembershipApplication.objects.create(
             user=self.user, agreement=True
         )
+        self.assertEqual(
+            self.application.confirmation_email.message.to_addresses, [self.user.email]
+        )
         send_all()
+        self.assertFalse(
+            models.MembershipEmail.objects.filter(application=self.application).exists()
+        )
         self.assertEqual(
             len(mail.outbox), 2
         )  # because this sends one email to the member and one to admins
@@ -322,6 +328,11 @@ class TestNewApplicationEmails(TestCase):
             send_all()
         self.assertEqual(Message.objects.deferred().count(), 2)
         self.assertEqual(MessageLog.objects.filter(result=RESULT_FAILURE).count(), 2)
+        tracked = models.MembershipEmail.objects.get(user__email=email)
+        self.assertTrue(tracked.failed)
+        Message.objects.retry_deferred()
+        tracked.message.refresh_from_db()
+        self.assertTrue(tracked.failed)
         self.assertEqual(
             [message.to for message in mail.outbox],
             [[config.MEMBERSHIP_APPLICATION_NOTIFY_ADDRESS]] * 2,
@@ -332,8 +343,7 @@ class TestNewApplicationEmails(TestCase):
         with patch.object(
             signals,
             "queue_mail",
-            wraps=signals.queue_mail,
-            side_effect=[DEFAULT, RuntimeError("queue write failed")],
+            side_effect=RuntimeError("queue write failed"),
         ):
             with self.assertRaisesMessage(RuntimeError, "queue write failed"):
                 self.submit_application(email)
@@ -345,11 +355,11 @@ class TestNewApplicationEmails(TestCase):
         application = models.MembershipApplication.objects.create(
             user=self.user, agreement=True
         )
+        tracked = models.MembershipEmail.objects.get(application=application)
         with patch.object(
             signals,
             "queue_mail",
-            wraps=signals.queue_mail,
-            side_effect=[DEFAULT, RuntimeError("queue write failed")],
+            side_effect=RuntimeError("queue write failed"),
         ):
             with self.assertRaisesMessage(RuntimeError, "queue write failed"):
                 BusinessLogic.accept_application(application)
@@ -360,6 +370,11 @@ class TestNewApplicationEmails(TestCase):
             models.MembershipApplication.objects.filter(pk=application.id).exists()
         )
         self.assertEqual(Message.objects.count(), 2)
+        self.assertEqual(
+            models.MembershipEmail.objects.get(application=application).message_id,
+            tracked.message_id,
+        )
+        self.assertFalse(models.MembershipEmail.objects.filter(user=self.user).exists())
 
 
 class ServiceSubscriptionTests(TestCase):

@@ -9,6 +9,7 @@ from django.template.loader import render_to_string
 from django.utils import translation
 from django.utils.translation import gettext_lazy as _
 from mailer import send_mail as queue_mail
+from mailer.models import PRIORITY_MEDIUM, make_message
 from utils import referencenumber
 from . import models
 
@@ -134,6 +135,21 @@ def custominvoice_create(
             )
 
 
+@transaction.atomic
+def queue_membership_email(subject, body, from_email, recipient, **owner):
+    message = make_message(
+        subject=str(subject),
+        body=body,
+        from_email=from_email,
+        to=[recipient],
+        priority=PRIORITY_MEDIUM,
+    )
+    message.save()
+    models.MembershipEmail.objects.update_or_create(
+        defaults={"message": message}, **owner
+    )
+
+
 @receiver(create_application, sender=models.MembershipApplication)
 def send_application_received_email(
     sender, instance: models.MembershipApplication, **kwargs
@@ -154,10 +170,15 @@ def send_application_received_email(
     # TODO: maybe move this subject to settings?
     subject = _("Thank you for applying membership and next steps")
     from_email = config.NOREPLY_FROM_ADDRESS
-    to = instance.user.email
     plaintext_content = render_to_string("mail/application_received.txt", context)
 
-    queue_mail(subject, plaintext_content, from_email, [to])
+    queue_membership_email(
+        subject,
+        plaintext_content,
+        from_email,
+        instance.user.email,
+        application=instance,
+    )
 
 
 @receiver(create_application, sender=models.MembershipApplication)
@@ -205,7 +226,9 @@ def send_application_approved_email(
     from_email = config.NOREPLY_FROM_ADDRESS
     plaintext_content = render_to_string("mail/welcome_and_next_steps.txt", context)
 
-    queue_mail(subject, plaintext_content, from_email, [instance.user.email])
+    queue_membership_email(
+        subject, plaintext_content, from_email, instance.user.email, user=instance.user
+    )
     if config.MEMBERSHIP_APPLICATION_NOTIFY_ADDRESS != instance.user.email:
         queue_mail(
             subject,
