@@ -2,6 +2,7 @@ import logging
 from datetime import date, timedelta
 
 from django.db.models import QuerySet
+from django.db.transaction import atomic
 from django.template.loader import render_to_string
 from django.utils import timezone, translation
 from django.utils.translation import gettext as _
@@ -184,21 +185,23 @@ class BusinessLogic:
         Accepts a membership application
         """
         logger.debug(f"Accepting app {application}")
-        # TODO: Send mail and any other notifications to user?
-        application_approved.send(sender=application.__class__, instance=application)
         user = application.user
-        user.log(_("Accepted as member"))
-        # Move user's subscriptions to overdue state
-        for subscription in ServiceSubscription.objects.filter(user=user):
-            subscription.state = ServiceSubscription.OVERDUE
-            subscription.save()
-            BusinessLogic._servicesubscription_state_changed(
-                subscription, ServiceSubscription.SUSPENDED, subscription.state
+        with atomic():
+            application_approved.send(
+                sender=application.__class__, instance=application
             )
+            user.log(_("Accepted as member"))
+            # Move user's subscriptions to overdue state
+            for subscription in ServiceSubscription.objects.filter(user=user):
+                subscription.state = ServiceSubscription.OVERDUE
+                subscription.save()
+                BusinessLogic._servicesubscription_state_changed(
+                    subscription, ServiceSubscription.SUSPENDED, subscription.state
+                )
 
-        application.delete()
+            application.delete()
 
-        BusinessLogic.updateuser(user)
+            BusinessLogic.updateuser(user)
 
         # If user has Matrix ID and Matrix room is configured, invite the user
         if len(config.MATRIX_ACCESS_TOKEN) > 0 and user.mxid is not None:

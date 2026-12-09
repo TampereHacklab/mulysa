@@ -487,12 +487,12 @@ msgid "Register"
 msgstr "Hae jäsenyyttä"
 
 #: www/templates/www/thanks.html:7
-msgid ""
-"Your membership application was successfully submitted! Please check your e-"
-"mail (and spam folder) for instuctions."
-msgstr ""
-"Kiitos hakemuksesta. Tarkasta seuraavaksi sähköpostisi (tarvittaessa myös "
-"roskapostilaatikko) johon lähetimme lisäohjeita."
+msgid "Your membership application has been received."
+msgstr "Jäsenhakemuksesi on vastaanotettu."
+
+#: www/templates/www/thanks.html:8
+msgid "Check your email and spam folder for next steps."
+msgstr "Tarkista sähköpostisi ja roskapostikansiosi lisäohjeita varten."
 
 #: www/templates/www/user.html:7
 msgid "User data for"

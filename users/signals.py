@@ -2,11 +2,13 @@ import logging
 from drfx import config
 from django.contrib.auth.forms import PasswordResetForm
 from django.core.mail import send_mail
+from django.db import transaction
 from django.db.models.signals import post_save, pre_save
 from django.dispatch import Signal, receiver
 from django.template.loader import render_to_string
 from django.utils import translation
 from django.utils.translation import gettext_lazy as _
+from mailer import send_mail as queue_mail
 from utils import referencenumber
 from . import models
 
@@ -81,7 +83,10 @@ def send_reset_password_email(sender, instance: models.CustomUser, **kwargs):
     from_email = config.NOREPLY_FROM_ADDRESS
     template = "registration/password_reset_email.html"
     form.is_valid()
-    form.save(from_email=from_email, email_template_name=template)
+    transaction.on_commit(
+        lambda: form.save(from_email=from_email, email_template_name=template),
+        robust=True,
+    )
 
 
 @receiver(post_save, sender=models.MembershipApplication)
@@ -152,7 +157,7 @@ def send_application_received_email(
     to = instance.user.email
     plaintext_content = render_to_string("mail/application_received.txt", context)
 
-    send_mail(subject, plaintext_content, from_email, [to])
+    queue_mail(subject, plaintext_content, from_email, [to])
 
 
 @receiver(create_application, sender=models.MembershipApplication)
@@ -175,7 +180,7 @@ def send_new_application_waiting_processing_email(
     to = config.MEMBERSHIP_APPLICATION_NOTIFY_ADDRESS
     plaintext_content = render_to_string("mail/new_application.txt", context)
 
-    send_mail(subject, plaintext_content, from_email, [to])
+    queue_mail(subject, plaintext_content, from_email, [to])
 
 
 @receiver(application_approved, sender=models.MembershipApplication)
@@ -198,10 +203,16 @@ def send_application_approved_email(
     # TODO: maybe move this subject to settings?
     subject = _("Your application has been approved")
     from_email = config.NOREPLY_FROM_ADDRESS
-    to = [instance.user.email, config.MEMBERSHIP_APPLICATION_NOTIFY_ADDRESS]
     plaintext_content = render_to_string("mail/welcome_and_next_steps.txt", context)
 
-    send_mail(subject, plaintext_content, from_email, to)
+    queue_mail(subject, plaintext_content, from_email, [instance.user.email])
+    if config.MEMBERSHIP_APPLICATION_NOTIFY_ADDRESS != instance.user.email:
+        queue_mail(
+            subject,
+            plaintext_content,
+            from_email,
+            [config.MEMBERSHIP_APPLICATION_NOTIFY_ADDRESS],
+        )
 
 
 @receiver(application_denied, sender=models.MembershipApplication)

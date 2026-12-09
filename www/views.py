@@ -4,6 +4,7 @@ from django.contrib import messages
 from django.contrib.admin.views.decorators import staff_member_required
 from django.contrib.auth.views import redirect_to_login
 from django.contrib.auth.decorators import login_required
+from django.db import transaction
 from django.http import HttpResponse, HttpResponseRedirect, HttpResponseNotFound
 from django.shortcuts import get_object_or_404, render
 from django.urls import reverse
@@ -77,17 +78,17 @@ def register(request):
 
             new_user = userform.save(commit=False)
             new_application = applicationform.save(commit=False)
-            new_user.save()
-            new_application.user = new_user
 
-            for service in subscribed_services:
-                BusinessLogic.create_servicesubscription(
-                    new_user, service, ServiceSubscription.SUSPENDED
-                )
+            with transaction.atomic():
+                new_user.save()
+                new_application.user = new_user
 
-            # save only after subscriptions are saved also so that the email
-            # knows about them
-            new_application.save()
+                for service in subscribed_services:
+                    BusinessLogic.create_servicesubscription(
+                        new_user, service, ServiceSubscription.SUSPENDED
+                    )
+
+                new_application.save()
 
             return render(request, "www/thanks.html", {}, content_type="text/html")
     else:

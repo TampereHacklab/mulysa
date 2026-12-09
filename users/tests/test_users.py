@@ -1,19 +1,25 @@
 import datetime
 from datetime import timedelta
+from smtplib import SMTPDataError
+from unittest.mock import DEFAULT, patch
 
+from django import forms
 from django.contrib.auth import get_user_model
 from django.core import mail
+from django.core.mail.backends.locmem import EmailBackend
 from django.db.utils import IntegrityError
 from django.dispatch import receiver
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
-from mailer.models import Message
+from mailer.engine import send_all
+from mailer.models import Message, MessageLog, RESULT_FAILURE
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from utils.businesslogic import BusinessLogic
+from www.forms import RegistrationServicesFrom
 
 from users import models, signals
 from django.contrib.sites.models import Site
@@ -178,7 +184,11 @@ class TestExpiryNotificationEmail(TestCase):
         get_user_model().objects.all().delete()
 
 
-class TestNewApplicationHappyPathEmails(TestCase):
+@override_settings(
+    MAILER_EMAIL_BACKEND="django.core.mail.backends.locmem.EmailBackend",
+    MAILER_USE_FILE_LOCK=False,
+)
+class TestNewApplicationEmails(TestCase):
     """
     Test that user gets a "thank you for registering" email
     and after the application has been approved test that they
@@ -217,6 +227,7 @@ class TestNewApplicationHappyPathEmails(TestCase):
         self.application = models.MembershipApplication.objects.create(
             user=self.user, agreement=True
         )
+        send_all()
         self.assertEqual(
             len(mail.outbox), 2
         )  # because this sends one email to the member and one to admins
@@ -231,9 +242,11 @@ class TestNewApplicationHappyPathEmails(TestCase):
         # empty mailbox for next test
         mail.outbox = []
         BusinessLogic.accept_application(self.application)
+        send_all()
         self.assertEqual(
-            len(mail.outbox), 1
-        )  # because this sends one email to the member and one to admins
+            [message.to for message in mail.outbox],
+            [[self.user.email], [config.MEMBERSHIP_APPLICATION_NOTIFY_ADDRESS]],
+        )
         self.assertIn(
             f"Tervetuloa mukaan {self.user.first_name}",
             mail.outbox[0].body,
@@ -250,6 +263,103 @@ class TestNewApplicationHappyPathEmails(TestCase):
         )
         self.assertIn(site.domain, mail.outbox[0].body, "url")
         self.assertIn(config.MEMBERS_GUIDE_URL, mail.outbox[0].body, "wikiurl")
+
+    def submit_application(self, email):
+        with patch.dict(
+            RegistrationServicesFrom.base_fields,
+            services=forms.MultipleChoiceField(
+                choices=[(str(self.memberservice.id), self.memberservice.name)]
+            ),
+        ):
+            return self.client.post(
+                reverse("register"),
+                {
+                    "first_name": "New",
+                    "last_name": "Applicant",
+                    "email": email,
+                    "language": "en",
+                    "municipality": "Tampere",
+                    "birthday_year": "2000",
+                    "birthday_month": "1",
+                    "birthday_day": "1",
+                    "phone": "+358555123456",
+                    "agreement": "on",
+                    "services": [self.memberservice.id],
+                },
+            )
+
+    def test_delivery_failure_keeps_submission_and_approval(self):
+        email = "applicant@gmail.con"
+        response = self.submit_application(email)
+        self.assertTemplateUsed(response, "www/thanks.html")
+        application = models.MembershipApplication.objects.get(user__email=email)
+        self.user.is_staff = True
+        self.user.save()
+        self.client.force_login(self.user)
+        response = self.client.get(
+            reverse("application_operation", args=(application.id, "accept"))
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(
+            models.MembershipApplication.objects.filter(pk=application.id).exists()
+        )
+        self.assertEqual(
+            models.ServiceSubscription.objects.get(user__email=email).state,
+            models.ServiceSubscription.OVERDUE,
+        )
+
+        send_messages = EmailBackend.send_messages
+
+        def reject_applicant(backend, messages):
+            if any(email in message.to for message in messages):
+                raise SMTPDataError(501, b"Cannot parse e-mail content")
+            return send_messages(backend, messages)
+
+        mail.outbox = []
+        with patch.object(
+            EmailBackend, "send_messages", autospec=True, side_effect=reject_applicant
+        ):
+            send_all()
+        self.assertEqual(Message.objects.deferred().count(), 2)
+        self.assertEqual(MessageLog.objects.filter(result=RESULT_FAILURE).count(), 2)
+        self.assertEqual(
+            [message.to for message in mail.outbox],
+            [[config.MEMBERSHIP_APPLICATION_NOTIFY_ADDRESS]] * 2,
+        )
+
+    def test_submission_rolls_back_if_queue_write_fails(self):
+        email = "applicant@example.net"
+        with patch.object(
+            signals,
+            "queue_mail",
+            wraps=signals.queue_mail,
+            side_effect=[DEFAULT, RuntimeError("queue write failed")],
+        ):
+            with self.assertRaisesMessage(RuntimeError, "queue write failed"):
+                self.submit_application(email)
+
+        self.assertFalse(models.CustomUser.objects.filter(email=email).exists())
+        self.assertFalse(Message.objects.exists())
+
+    def test_approval_rolls_back_if_queue_write_fails(self):
+        application = models.MembershipApplication.objects.create(
+            user=self.user, agreement=True
+        )
+        with patch.object(
+            signals,
+            "queue_mail",
+            wraps=signals.queue_mail,
+            side_effect=[DEFAULT, RuntimeError("queue write failed")],
+        ):
+            with self.assertRaisesMessage(RuntimeError, "queue write failed"):
+                BusinessLogic.accept_application(application)
+
+        self.ss.refresh_from_db()
+        self.assertEqual(self.ss.state, models.ServiceSubscription.SUSPENDED)
+        self.assertTrue(
+            models.MembershipApplication.objects.filter(pk=application.id).exists()
+        )
+        self.assertEqual(Message.objects.count(), 2)
 
 
 class ServiceSubscriptionTests(TestCase):
@@ -335,7 +445,8 @@ class UsersTests(APITestCase):
         u.birthday = datetime.datetime.now()
         u.first_name = "FirstName"
         u.last_name = "LastName"
-        u.save()
+        with self.captureOnCommitCallbacks(execute=True):
+            u.save()
 
         # check that the reset password email was sent
         self.assertEqual(len(mail.outbox), 1)
